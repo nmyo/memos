@@ -22,8 +22,15 @@ test('session, notes, versions, shares, attachments, tokens and isolation',async
  }
  const guest=(p,status)=>call(p,'GET',undefined,status,{})
  await guest('notes',401)
- await call('login','POST',{password:'invalid'},401)
- await call('login','POST',{password:env.MEMOS_PASSWORD})
+ const credentials={username:'admin',password:'admin'}
+ const configured=env.MEMOS_PASSWORD
+ delete env.MEMOS_PASSWORD
+ await call('login','POST',credentials)
+ await call('logout','POST')
+ env.MEMOS_PASSWORD=configured
+ await call('login','POST',credentials,401)
+ await call('login','POST',{username:'wrong',password:configured},401)
+ await call('login','POST',{username:'admin',password:configured})
  assert.equal((await call('me')).ok,true)
  const f=await call('files','POST','abc',201,{cookie,'content-length':'3','x-filename':'demo'})
  await guest('files/'+f.id,404)

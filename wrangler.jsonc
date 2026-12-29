@@ -1,7 +1,6 @@
 {
   "name": "memos",
   "main": "build/worker.js",
-  "secrets": { "required": ["MEMOS_PASSWORD"] },
   "compatibility_date": "2026-01-01",
   "build": {
     "command": "npm run build"

@@ -27,13 +27,14 @@ export function auth(api){
  })
  api.get('/me',c=>c.json({ok:!!c.get('user'),attachments:!!c.env.FILES}))
  api.post('/login',async c=>{
-  const {password}=await c.req.json()
-  check(typeof password==='string'&&password.length<=512&&c.env.MEMOS_PASSWORD)
+  const {username,password}=await c.req.json()
+  const account=c.env.MEMOS_USERNAME||'admin'
+  check(typeof password==='string'&&password.length<=512)
   const ip=c.req.header('CF-Connecting-IP')||'local', now=Date.now()
   const row=await query(c,'INSERT INTO attempts VALUES(?,1,?) ON CONFLICT(ip) DO UPDATE SET count=CASE WHEN expires<? THEN 1 ELSE count+1 END,expires=CASE WHEN expires<? THEN excluded.expires ELSE expires END RETURNING count',ip,now+300000,now,now).first()
   check(row.count<=10,429,'请稍后再试')
-  const a=await hash(password),b=await hash(c.env.MEMOS_PASSWORD)
-  check(![...a].reduce((v,ch,i)=>v|(ch.charCodeAt(0)^b.charCodeAt(i)),0),401,'密码错误')
+  const a=await hash(password),b=await hash(c.env.MEMOS_PASSWORD||'admin')
+  check(username===account&&![...a].reduce((v,ch,i)=>v|(ch.charCodeAt(0)^b.charCodeAt(i)),0),401,'用户名或密码错误')
   await c.env.DB.batch([query(c,'DELETE FROM attempts WHERE ip=? OR expires<?',ip,now),query(c,'DELETE FROM tokens WHERE expires>0 AND expires<?',now)])
   setCookie(c,cookie,await issue(c,'web','session'),{...opts,maxAge:lifetime})
   return c.json({ok:true})

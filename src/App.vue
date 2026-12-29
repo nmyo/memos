@@ -7,7 +7,7 @@ type Item={name:string,id:string,url?:string,size?:number}
 const wide=matchMedia('(min-width:761px)').matches
 const route=location.pathname, explore=/^\/explore\/?$/.test(route), shared=route.startsWith('/s/'), guest=explore||shared
 const pages={normal:'随手记',archived:'归档',trash:'回收站'}, vis={private:'私密',link:'链接分享',public:'公开'}
-const page=ref<Note['state']>('normal'), notes=ref<Note[]>([]), ready=ref(false), auth=ref(false), attachments=ref(false), password=ref(''), message=ref(''), busy=ref(false)
+const page=ref<Note['state']>('normal'), notes=ref<Note[]>([]), ready=ref(false), auth=ref(false), attachments=ref(false), username=ref(''), password=ref(''), message=ref(''), busy=ref(false)
 const dark=ref(localStorage.theme?localStorage.theme==='dark':matchMedia('(prefers-color-scheme: dark)').matches)
 watch(dark,v=>{document.documentElement.classList.toggle('dark',v);localStorage.theme=v?'dark':'light'},{immediate:true})
 const query=ref(''),tag=ref(''),date=ref(''),limit=ref(40),month=ref(new Date()),dialog=ref(''), selected=ref<Note>(), history=ref<Pick<Note,'created'|'content'>[]>([]),items=ref<Item[]>([]),secret=ref(''),name=ref('')
@@ -18,7 +18,7 @@ async function api(path:string,method='GET',data?:unknown){
  const file=data instanceof File
  const r=await fetch('/api/'+path,{method,cache:'no-store',redirect:'error',headers:file?{'X-Filename':encodeURIComponent(data.name)}:{'Content-Type':'application/json'},body:file?data:JSON.stringify(data)})
  if(r.status===401&&!guest&&auth.value){auth.value=false;notes.value=[];close()}
- if(!r.ok)throw Error(r.status===409?'版本冲突，请复制草稿并刷新后重试':r.status===401?'请检查密码或重新登录':r.status===404?'内容不存在或分享已关闭':'请求失败（'+r.status+'）')
+ if(!r.ok)throw Error(r.status===409?'版本冲突，请复制草稿并刷新后重试':r.status===401?'请检查用户名和密码或重新登录':r.status===404?'内容不存在或分享已关闭':'请求失败（'+r.status+'）')
  return r.json()
 }
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;try{await fn()}catch(e){notify(e instanceof Error?e.message:'操作失败')}finally{busy.value=false;ready.value=true}}
@@ -28,7 +28,7 @@ async function load(){
  attachments.value=me.attachments;notes.value=await api('notes');auth.value=true;editing.value=undefined;draft.value=sessionStorage.memo||''
 }
 run(load)
-async function login(){try{await api('login','POST',{password:password.value});await load()}finally{password.value=''}}
+async function login(){try{await api('login','POST',{username:username.value,password:password.value});await load()}finally{password.value=''}}
 async function logout(){await api('logout','POST');for(const k of Object.keys(sessionStorage))if(k==='memo'||k.startsWith('nyan-edit:'))sessionStorage.removeItem(k);location.replace('/')}
 const editKey=(n:Note)=>`nyan-edit:${n.id}:${n.updated}`
 watch(draft,v=>{if(!editing.value)sessionStorage.memo=v;else if(v!==editing.value.content)sessionStorage.setItem(editKey(editing.value),v);else sessionStorage.removeItem(editKey(editing.value))},{flush:'sync'})
@@ -75,7 +75,7 @@ const empty=computed(()=>{
 <template>
 <header><div class="row"><a href="/" class="brand"><img src="/nyan.svg" width="32" alt="">memos</a><span class="grow"/><a href="/explore" title="公开广场"><Compass/> 广场</a><button title="切换主题" @click="dark=!dark"><Sun v-if="dark"/><Moon v-else/></button><button v-if="auth" :disabled="busy||!!uploads" title="设置" @click="dialog='设置'"><Settings/></button></div></header>
 <section v-if="!ready" class="center">正在加载…</section>
-<form v-else-if="!guest&&!auth" class="login" @submit.prevent="run(login)"><img src="/nyan.svg" width="58" alt=""><h2>欢迎回来</h2><p>登录 memos，继续记录你的日常。</p><input v-model="password" type="password" aria-label="访问密码" placeholder="访问密码" autocomplete="current-password" required><button class="primary" :disabled="busy">{{busy?'正在登录…':'登录'}}</button></form>
+<form v-else-if="!guest&&!auth" class="login" @submit.prevent="run(login)"><img src="/nyan.svg" width="58" alt=""><h2>欢迎回来</h2><p>登录 memos，继续记录你的日常。</p><input v-model="username" aria-label="用户名" placeholder="用户名" autocomplete="username" autocapitalize="none" required><input v-model="password" type="password" aria-label="访问密码" placeholder="访问密码" autocomplete="current-password" required><button class="primary" :disabled="busy">{{busy?'正在登录…':'登录'}}</button></form>
 <main v-else :class="{shared}">
 <aside v-if="!shared">
 <nav v-if="auth"><button v-for="(label,key) in pages" :class="{active:page===key}" @click="reset(key as Note['state'])"><component :is="key==='normal'?NotebookPen:key==='trash'?Trash2:Archive"/>{{label}}<small>{{notes.filter(n=>n.state===key).length}}</small></button></nav>

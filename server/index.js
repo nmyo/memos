@@ -15,7 +15,6 @@ app.use('*',async(c,next)=>{
 })
 app.onError((e,c)=>e instanceof HTTPException?c.json({error:e.message},e.status):c.json({error:'请求处理失败'},e instanceof SyntaxError?400:500))
 api.use('*',async(c,next)=>{
- if(!c.env.MEMOS_PASSWORD)return c.json({error:'请配置 MEMOS_PASSWORD'},503)
  ready??=c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'").first().then(row=>row||c.env.DB.batch(schema.trim().split('\n').map(line=>c.env.DB.prepare(line)))).catch(e=>{ready=undefined;throw e})
  await ready
  await next()
