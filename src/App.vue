@@ -84,15 +84,16 @@ const empty=computed(()=>{
 </script>
 <template>
 <header><div class="row"><a href="/" class="brand"><img src="/nyan.svg" width="32" alt="">memos</a><span class="grow"/><a href="/explore" title="公开广场"><Compass/> 广场</a><button title="切换主题" @click="dark=!dark"><Sun v-if="dark"/><Moon v-else/></button><button v-if="auth" :disabled="busy||!!uploads" title="设置" @click="dialog='设置'"><Settings/></button></div></header>
-<section v-if="!ready" class="center">正在加载…</section>
-<form v-else-if="!guest&&!auth" class="login" @submit.prevent="run(login)"><img src="/nyan.svg" width="58" alt=""><h2>欢迎回来</h2><p>登录 memos，继续记录你的日常。</p><input v-model="username" aria-label="用户名" placeholder="用户名" autocomplete="username" autocapitalize="none" required><input v-model="password" type="password" aria-label="访问密码" placeholder="访问密码" autocomplete="current-password" required><button class="primary" :disabled="busy">{{busy?'正在登录…':'登录'}}</button></form>
-<form v-else-if="firstLogin" class="login" @submit.prevent="run(setupPassword)">
+<Transition name="swap" mode="out-in">
+<section v-if="!ready" key="loading" class="center">正在加载…</section>
+<form v-else-if="!guest&&!auth" key="login" class="login" @submit.prevent="run(login)"><img src="/nyan.svg" width="58" alt=""><h2>欢迎回来</h2><p>登录 memos，继续记录你的日常。</p><input v-model="username" aria-label="用户名" placeholder="用户名" autocomplete="username" autocapitalize="none" required><input v-model="password" type="password" aria-label="访问密码" placeholder="访问密码" autocomplete="current-password" required><button class="primary" :disabled="busy">{{busy?'正在登录…':'登录'}}</button></form>
+<form v-else-if="firstLogin" key="first-login" class="login" @submit.prevent="run(setupPassword)">
 <img src="/nyan.svg" width="58" alt=""><h2>设置新密码</h2><p>首次登录，请修改初始密码，保护你的私人笔记。</p>
 <input v-model="newPassword" type="password" aria-label="新密码" placeholder="新密码，至少 12 位" autocomplete="new-password" required minlength="12" maxlength="128">
 <input v-model="confirmPassword" type="password" aria-label="确认新密码" placeholder="再次输入新密码" autocomplete="new-password" required maxlength="128">
 <button class="primary" :disabled="busy">保存并重新登录</button>
 <button type="button" :disabled="busy" @click="firstLogin=false;newPassword=confirmPassword=''">稍后提醒</button></form>
-<main v-else :class="{shared}">
+<main v-else key="main" :class="{shared}">
 <aside v-if="!shared">
 <nav v-if="auth"><button v-for="(label,key) in pages" :class="{active:page===key}" @click="reset(key as Note['state'])"><component :is="key==='normal'?NotebookPen:key==='trash'?Trash2:Archive"/>{{label}}<small>{{notes.filter(n=>n.state===key).length}}</small></button></nav>
 <details :open="wide"><summary><CalendarDays/>记录日历<small>已记录 {{new Set(base.map(n=>day(n.created))).size}} 天</small><ChevronDown/></summary><div class="row"><button aria-label="上个月" @click="shift(-1)"><ChevronLeft/></button><b>{{month.getFullYear()}} 年 {{month.getMonth()+1}} 月</b><button aria-label="下个月" @click="shift(1)"><ChevronRight/></button></div><div class="grid"><small v-for="d in '一二三四五六日'">{{d}}</small><button v-for="(d,i) in calendar" :title="`${d.d} · ${d.count} 条`" :style="{gridColumn:d.col}" :class="{chosen:d.d===date}" :data-level="Math.min(4,d.count)" @click="date=date===d.d?'':d.d">{{i+1}}</button></div></details>
@@ -105,7 +106,7 @@ const empty=computed(()=>{
 <div class="row"><button @click="preview=!preview"><PenLine v-if="preview"/><Eye v-else/>{{preview?'编辑':'预览'}}</button><button v-if="attachments" title="上传附件" @click="picker?.click()"><Paperclip/></button><input hidden ref="picker" multiple type="file" @change="upload(picker?.files||null)"><small class="grow">{{uploads?'上传中…':draft&&draft!==editing?.content?'草稿已暂存':''}}</small><button class="primary" :disabled="busy||!!uploads||!draft.trim()" @click="run(save)"><ArrowUp/>保存</button></div></section>
 <div v-if="!shared" class="row search"><Search/><input class="grow" type="search" v-model="query" placeholder="搜索正文或 #标签"><button v-if="date||tag||query" @click="reset()">{{date}} {{tag?'#'+tag:''}}<X/></button></div>
 <article v-for="n in list.slice(0,limit)" :key="n.id"><div class="row meta"><Pin v-if="n.pinned" class="accent"/>{{stamp(n.created)}}<span class="grow"/><component :is="n.visibility==='private'?Lock:n.visibility==='public'?Globe:Link2" :title="vis[n.visibility]"/><button v-if="auth" :disabled="busy||!!uploads" title="笔记操作" @click="open(n)"><Ellipsis/></button></div><Markdown :content="n.content"/><div v-if="!shared" class="tags"><button v-for="t in tags(n)" @click="tag=t">#{{t}}</button></div></article>
-<button v-if="list.length>limit" @click="limit+=40">加载更多</button>
+<button v-if="list.length>limit" class="more" @click="limit+=40">加载更多</button>
 <section v-if="!list.length" class="center empty">
   <div class="illustration"><component :is="empty[0]"/></div>
   <h3>{{empty[1]}}</h3><p>{{empty[2]}}</p>
@@ -113,14 +114,18 @@ const empty=computed(()=>{
   <button v-else-if="auth&&page==='normal'" @click="preview=false;nextTick(()=>box?.focus())"><PenLine/>写一条笔记</button>
 </section>
 </div></main>
+</Transition>
+<Transition name="overlay">
 <div v-if="dialog" class="overlay" @click.self="!busy&&close()"><section class="card modal" role="dialog" aria-modal="true"><div class="row"><h3>{{dialog==='files'?'附件管理':dialog==='tokens'?'API 令牌':dialog}}</h3><button aria-label="关闭" :disabled="busy" @click="close"><X/></button></div>
 <fieldset :disabled="busy">
 <template v-if="selected"><small>{{stamp(selected.created)}}</small>
 <template v-if="dialog==='随机回顾'"><Markdown :content="selected.content"/></template>
 <template v-else-if="dialog==='历史版本'"><p v-if="!history.length">暂无历史版本</p><section v-for="h in history"><div class="row"><small>{{stamp(h.created)}}</small><button @click="run(()=>change(selected!,{content:h.content}))">恢复此版本</button></div><Markdown :content="h.content"/></section></template>
-<template v-else-if="selected.state==='trash'"><button @click="run(()=>change(selected!,{state:'normal'}))">还原</button><button class="danger" @click="run(()=>destroy(selected!))">永久删除</button></template>
+<template v-else-if="selected.state==='trash'"><div class="actions"><button @click="run(()=>change(selected!,{state:'normal'}))">还原</button><button class="danger" @click="run(()=>destroy(selected!))">永久删除</button></div></template>
 <template v-else><div class="actions"><button :disabled="!!uploads" @click="edit(selected)">编辑</button><button @click="run(()=>change(selected!,{pinned:!selected!.pinned}))">{{selected.pinned?'取消置顶':'置顶'}}</button><button @click="run(()=>versions(selected!))">历史版本</button><button @click="run(()=>change(selected!,{state:selected!.state==='normal'?'archived':'normal'}))">{{selected.state==='normal'?'归档':'取消归档'}}</button><button class="danger" @click="run(()=>change(selected!,{state:'trash'}))">移入回收站</button></div><h4>可见范围</h4><div class="actions"><button v-for="(v,k) in vis" :class="{active:selected.visibility===k}" @click="run(()=>change(selected!,{visibility:k as Note['visibility']}))">{{v}}</button></div><div v-if="selected.visibility!=='private'&&selected.share" class="row"><input readonly class="grow" :value="shareUrl"><button @click="copy(shareUrl)">复制链接</button></div></template></template>
 <template v-else-if="dialog==='设置'"><button @click="run(()=>manage('tokens'))">API 令牌</button><button v-if="attachments" @click="run(()=>manage('files'))">附件管理</button><button @click="download(true)">导出 JSON</button><button @click="download(false)">导出 Markdown</button><label>导入 JSON<input type="file" accept=".json" @change="run(()=>importData($event.target as HTMLInputElement))"></label><button class="danger" @click="run(logout)">退出登录</button></template>
-<template v-else><template v-if="dialog==='tokens'"><div class="row"><input v-model="name" class="grow" placeholder="令牌名称"><button :disabled="!name.trim()" @click="run(createToken)">创建</button></div><div v-if="secret">仅显示一次，请立即安全保存<input readonly :value="secret"><button @click="copy(secret)">复制</button></div></template><p v-if="!items.length">暂无数据</p><div class="row" v-for="i in items"><a v-if="i.url&&/^\/api\/files\/[\w-]+$/.test(i.url)" :href="i.url" download>{{i.name}} · {{Math.ceil((i.size||0)/1024)}} KB</a><span v-else>{{i.name}}</span><button class="danger" @click="run(()=>removeItem(i))">{{dialog==='tokens'?'吊销':'删除'}}</button></div></template>
-</fieldset></section></div><div v-if="message" role="status" class="toast">{{message}}</div>
+<template v-else><template v-if="dialog==='tokens'"><div class="row"><input v-model="name" class="grow" placeholder="令牌名称"><button :disabled="!name.trim()" @click="run(createToken)">创建</button></div><div v-if="secret" class="secret-box">仅显示一次，请立即安全保存<input readonly :value="secret"><button @click="copy(secret)">复制</button></div></template><p v-if="!items.length">暂无数据</p><div class="row" v-for="i in items"><a v-if="i.url&&/^\/api\/files\/[\w-]+$/.test(i.url)" :href="i.url" download>{{i.name}} · {{Math.ceil((i.size||0)/1024)}} KB</a><span v-else>{{i.name}}</span><button class="danger" @click="run(()=>removeItem(i))">{{dialog==='tokens'?'吊销':'删除'}}</button></div></template>
+</fieldset></section></div>
+</Transition>
+<Transition name="toast"><div v-if="message" role="status" aria-live="polite" class="toast">{{message}}</div></Transition>
 </template>
