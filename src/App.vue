@@ -18,14 +18,24 @@ async function api(path:string,method='GET',data?:unknown){
  const file=data instanceof File
  const r=await fetch('/api/'+path,{method,cache:'no-store',redirect:'error',headers:file?{'X-Filename':encodeURIComponent(data.name)}:{'Content-Type':'application/json'},body:file?data:JSON.stringify(data)})
  if(r.status===401&&!guest&&auth.value){auth.value=false;notes.value=[];close()}
+ if(!r.ok&&path==='setup-password'&&r.status===400)throw Error('请使用与初始密码不同的新密码')
  if(!r.ok)throw Error(r.status===409?'版本冲突，请复制草稿并刷新后重试':r.status===401?'请检查用户名和密码或重新登录':r.status===404?'内容不存在或分享已关闭':'请求失败（'+r.status+'）')
  return r.json()
 }
 async function run(fn:()=>Promise<void>){if(busy.value)return;busy.value=true;try{await fn()}catch(e){notify(e instanceof Error?e.message:'操作失败')}finally{busy.value=false;ready.value=true}}
+const firstLogin=ref(false),newPassword=ref(''),confirmPassword=ref('')
+async function setupPassword(){
+ if(newPassword.value!==confirmPassword.value)return notify('两次输入的密码不一致')
+ if(newPassword.value.trim().length<12)return notify('请使用至少 12 位新密码')
+ try{await api('setup-password','POST',{password:newPassword.value})}
+ catch(e){if(!auth.value)firstLogin.value=false;throw e}
+ newPassword.value=confirmPassword.value=''
+ firstLogin.value=auth.value=false;notes.value=[];notify('密码已更新，请重新登录')
+}
 async function load(){
  if(guest){notes.value=explore?await api('public'):[await api('share/'+encodeURIComponent(route.split('/')[2]))];return}
  const me=await api('me');if(!me.ok)return
- attachments.value=me.attachments;notes.value=await api('notes');auth.value=true;editing.value=undefined;draft.value=sessionStorage.memo||''
+ firstLogin.value=!!me.firstLogin;attachments.value=me.attachments;notes.value=await api('notes');auth.value=true;editing.value=undefined;draft.value=sessionStorage.memo||''
 }
 run(load)
 async function login(){try{await api('login','POST',{username:username.value,password:password.value});await load()}finally{password.value=''}}
@@ -76,6 +86,12 @@ const empty=computed(()=>{
 <header><div class="row"><a href="/" class="brand"><img src="/nyan.svg" width="32" alt="">memos</a><span class="grow"/><a href="/explore" title="公开广场"><Compass/> 广场</a><button title="切换主题" @click="dark=!dark"><Sun v-if="dark"/><Moon v-else/></button><button v-if="auth" :disabled="busy||!!uploads" title="设置" @click="dialog='设置'"><Settings/></button></div></header>
 <section v-if="!ready" class="center">正在加载…</section>
 <form v-else-if="!guest&&!auth" class="login" @submit.prevent="run(login)"><img src="/nyan.svg" width="58" alt=""><h2>欢迎回来</h2><p>登录 memos，继续记录你的日常。</p><input v-model="username" aria-label="用户名" placeholder="用户名" autocomplete="username" autocapitalize="none" required><input v-model="password" type="password" aria-label="访问密码" placeholder="访问密码" autocomplete="current-password" required><button class="primary" :disabled="busy">{{busy?'正在登录…':'登录'}}</button></form>
+<form v-else-if="firstLogin" class="login" @submit.prevent="run(setupPassword)">
+<img src="/nyan.svg" width="58" alt=""><h2>设置新密码</h2><p>首次登录，请修改初始密码，保护你的私人笔记。</p>
+<input v-model="newPassword" type="password" aria-label="新密码" placeholder="新密码，至少 12 位" autocomplete="new-password" required minlength="12" maxlength="128">
+<input v-model="confirmPassword" type="password" aria-label="确认新密码" placeholder="再次输入新密码" autocomplete="new-password" required maxlength="128">
+<button class="primary" :disabled="busy">保存并重新登录</button>
+<button type="button" :disabled="busy" @click="firstLogin=false;newPassword=confirmPassword=''">稍后提醒</button></form>
 <main v-else :class="{shared}">
 <aside v-if="!shared">
 <nav v-if="auth"><button v-for="(label,key) in pages" :class="{active:page===key}" @click="reset(key as Note['state'])"><component :is="key==='normal'?NotebookPen:key==='trash'?Trash2:Archive"/>{{label}}<small>{{notes.filter(n=>n.state===key).length}}</small></button></nav>

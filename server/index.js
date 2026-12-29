@@ -15,7 +15,7 @@ app.use('*',async(c,next)=>{
 })
 app.onError((e,c)=>e instanceof HTTPException?c.json({error:e.message},e.status):c.json({error:'请求处理失败'},e instanceof SyntaxError?400:500))
 api.use('*',async(c,next)=>{
- ready??=c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'").first().then(row=>row||c.env.DB.batch(schema.trim().split('\n').map(line=>c.env.DB.prepare(line)))).catch(e=>{ready=undefined;throw e})
+ ready??=c.env.DB.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='notes'").first().then(row=>row||c.env.DB.batch(schema.trim().split('\n').map(line=>c.env.DB.prepare(line)))).then(()=>c.env.DB.prepare('CREATE TABLE IF NOT EXISTS account (id INTEGER PRIMARY KEY, salt TEXT NOT NULL, digest TEXT NOT NULL)').run()).catch(e=>{ready=undefined;throw e})
  await ready
  await next()
 })
