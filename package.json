@@ -1,0 +1,25 @@
+{
+  "name": "memos",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "vite build && esbuild server/index.js --bundle --format=esm --platform=browser --loader:.sql=text --minify --outfile=build/worker.js",
+    "test": "node --test tests/*.test.js",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "dompurify": "^3.5.2",
+    "highlight.js": "^11.13.0",
+    "hono": "^5.0.6",
+    "lucide-vue-next": "^1.0.0",
+    "marked": "^18.4.5",
+    "vue": "^3.5.48"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-vue": "^6.1.2",
+    "esbuild": "^0.28.2",
+    "typescript": "^5.9.3",
+    "vite": "^7.3.8",
+    "wrangler": "^4.177.0"
+  }
+}
